@@ -1,4 +1,4 @@
-import { desc, eq, or, sql } from "drizzle-orm";
+import { desc, eq, ilike, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { notes } from "@/lib/db/schema";
 import {
@@ -90,9 +90,9 @@ export async function listNotes(query?: string): Promise<NoteDTO[]> {
       .from(notes)
       .where(
         or(
-          sql`${notes.title} LIKE ${pattern}`,
-          sql`${notes.summary} LIKE ${pattern}`,
-          sql`${notes.transcript} LIKE ${pattern}`,
+          ilike(notes.title, pattern),
+          ilike(notes.summary, pattern),
+          ilike(notes.transcript, pattern),
         ),
       )
       .orderBy(desc(notes.createdAt));
@@ -168,11 +168,12 @@ export async function updateNoteActionItems(
     }),
   );
   const json = JSON.stringify(normalized);
-  const result = await db
+  const updated = await db
     .update(notes)
     .set({ actionsJson: json })
-    .where(eq(notes.id, id));
-  if (result.rowsAffected > 0) return true;
+    .where(eq(notes.id, id))
+    .returning({ id: notes.id });
+  if (updated.length > 0) return true;
   const rows = await db
     .select()
     .from(notes)

@@ -1,6 +1,6 @@
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-export const notes = sqliteTable("notes", {
+export const notes = pgTable("notes", {
   id: text("id").primaryKey(),
   title: text("title").notNull(),
   summary: text("summary").notNull(),
@@ -9,7 +9,7 @@ export const notes = sqliteTable("notes", {
   themesJson: text("themes_json").notNull(),
   highlight: text("highlight"),
   transcript: text("transcript").notNull(),
-  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
 });
 
 export type NoteRow = typeof notes.$inferSelect;

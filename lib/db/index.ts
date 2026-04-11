@@ -1,45 +1,48 @@
-import { createClient, type Client } from "@libsql/client";
-import { drizzle, type LibSQLDatabase } from "drizzle-orm/libsql";
-import fs from "fs";
-import path from "path";
+import { drizzle, type NeonHttpDatabase } from "drizzle-orm/neon-http";
 import * as schema from "./schema";
 
-function resolveDatabaseUrl(): string {
-  const fromEnv =
-    process.env.TURSO_DATABASE_URL ?? process.env.DATABASE_URL;
-  if (fromEnv) return fromEnv;
-  const localPath = path.join(process.cwd(), "data", "notes.db");
-  fs.mkdirSync(path.dirname(localPath), { recursive: true });
-  return `file:${localPath}`;
-}
-
-function resolveAuthToken(): string | undefined {
-  const t =
-    process.env.TURSO_AUTH_TOKEN ?? process.env.DATABASE_AUTH_TOKEN;
-  if (!t) return undefined;
-  return t;
+function getConnectionString(): string {
+  const url =
+    process.env.DATABASE_URL?.trim() ??
+    process.env.POSTGRES_URL?.trim() ??
+    process.env.POSTGRES_PRISMA_URL?.trim();
+  if (!url) {
+    throw new Error(
+      "Missing DATABASE_URL or POSTGRES_URL. Add your Neon connection string from Vercel or Neon to .env.local and to Vercel project env.",
+    );
+  }
+  return url;
 }
 
 const globalForDb = globalThis as unknown as {
-  libsqlClient?: Client;
-  drizzleDb?: LibSQLDatabase<typeof schema>;
+  neonDb?: NeonHttpDatabase<typeof schema>;
 };
 
-function getClient(): Client {
-  if (!globalForDb.libsqlClient) {
-    globalForDb.libsqlClient = createClient({
-      url: resolveDatabaseUrl(),
-      authToken: resolveAuthToken(),
-    });
+function getDrizzle(): NeonHttpDatabase<typeof schema> {
+  if (!globalForDb.neonDb) {
+    globalForDb.neonDb = drizzle(getConnectionString(), { schema });
   }
-  return globalForDb.libsqlClient;
+  return globalForDb.neonDb;
 }
 
-export const db = (() => {
-  if (!globalForDb.drizzleDb) {
-    globalForDb.drizzleDb = drizzle(getClient(), { schema });
-  }
-  return globalForDb.drizzleDb;
-})();
+/** Real Drizzle instance for migrator (avoids passing the lazy `db` proxy). */
+export function getDatabaseForMigrate(): NeonHttpDatabase<typeof schema> {
+  return getDrizzle();
+}
+
+/**
+ * Lazy proxy so importing this module does not throw during `next build` when env is absent.
+ * The first query throws if DATABASE_URL / POSTGRES_URL is missing.
+ */
+export const db = new Proxy({} as NeonHttpDatabase<typeof schema>, {
+  get(_target, prop, receiver) {
+    const real = getDrizzle();
+    const value = Reflect.get(real, prop, receiver);
+    if (typeof value === "function") {
+      return value.bind(real);
+    }
+    return value;
+  },
+});
 
 export { schema };

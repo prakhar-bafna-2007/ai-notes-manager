@@ -1,47 +1,45 @@
 # Deploy to Vercel
 
-## 1. Database (Turso / libSQL)
+## 1. Database (Neon Postgres)
 
-This app uses **libSQL** (Turso) in production. Local dev falls back to `file:data/notes.db` when `TURSO_DATABASE_URL` is unset.
+This app uses **Neon** over **HTTP** (`@neondatabase/serverless` + Drizzle). When you add **Neon** from the Vercel marketplace / Storage tab, Vercel injects connection variables into your project.
 
-1. Create a free database at [Turso](https://turso.tech/).
-2. Create an auth token with read/write access.
-3. Copy the **database URL** (starts with `libsql://`) and **token**.
+Use one of these (whichever Vercel shows for your integration):
+
+- `DATABASE_URL` — preferred  
+- `POSTGRES_URL`  
+- `POSTGRES_PRISMA_URL` — also supported  
+
+Copy the **pooled** connection string Vercel recommends for serverless (often includes `-pooler` in the host). No separate auth token variable is required; the URL contains credentials.
+
+For **local dev**, paste the same URL into `.env.local` as `DATABASE_URL` (or `POSTGRES_URL`).
 
 ## 2. Vercel project
 
-1. Push this repository to GitHub, GitLab, or Bitbucket.
-2. In Vercel: **Add New Project** → import the repo.
-3. Set **Root Directory** to `web` (the Next.js app lives inside `web/`, not the repo root).
-4. **Node.js**: use **20.x** (see `engines` in `package.json`).
+1. Push the repo to GitHub (or GitLab / Bitbucket).
+2. **New Project** → import the repo.
+3. Set **Root Directory** to `web`.
+4. **Node.js** 20+ (see `engines` in `package.json`).
+5. Link **Neon** (or ensure the env vars above exist under **Settings → Environment Variables**).
+6. Set **`OPENAI_API_KEY`** for Production (and Preview if you use previews).
 
-## 3. Environment variables
+## 3. Schema / migrations
 
-In Vercel → Project → **Settings** → **Environment Variables**, add:
+On first server start, [`instrumentation.ts`](instrumentation.ts) runs Drizzle migrations from [`drizzle/`](drizzle/) against Neon.
 
-| Name | Environment | Notes |
-|------|-------------|--------|
-| `TURSO_DATABASE_URL` | Production, Preview | `libsql://...` from Turso |
-| `TURSO_AUTH_TOKEN` | Production, Preview | Turso API token |
-| `OPENAI_API_KEY` | Production, Preview | Required for `/api/process` |
+To apply schema from your machine instead:
 
-Optional alias: you may use `DATABASE_URL` / `DATABASE_AUTH_TOKEN` instead of the `TURSO_*` names (see [`lib/db/index.ts`](lib/db/index.ts)).
+```bash
+cd web
+# Ensure DATABASE_URL or POSTGRES_URL is in .env.local
+npx drizzle-kit push
+```
 
-## 4. Deploy
+## 4. `/api/process` duration
 
-Use the default **Build Command** `npm run build` and **Output** for Next.js.
+Recording + Whisper + structuring can exceed short limits. This route uses **`maxDuration` 120s** and [`vercel.json`](vercel.json). **Vercel Hobby** has low caps; **Pro+** is usually needed for long audio.
 
-On first server start, [`instrumentation.ts`](instrumentation.ts) runs Drizzle migrations from the [`drizzle/`](drizzle/) folder so the `notes` table exists on Turso.
-
-## 5. `/api/process` duration
-
-Recording + Whisper + structuring can take a long time. This route uses **`maxDuration` 120s** in code and [`vercel.json`](vercel.json).
-
-- **Vercel Hobby** serverless limits are much lower; long requests may time out. Use a **Pro** (or higher) plan if you need multi-minute processing, or shorten the pipeline later.
-
-## 6. After deploy
-
-Smoke-check routes (optional):
+## 5. After deploy (optional)
 
 ```bash
 BASE_URL=https://your-app.vercel.app node scripts/verify-routes.mjs
