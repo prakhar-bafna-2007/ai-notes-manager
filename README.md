@@ -18,3 +18,7 @@ Voice → Whisper transcription → GPT-4o structured notes. **Postgres (Neon)**
 - `npm run smoke` — production build + route smoke test
 
 Use **Record** to capture audio (microphone permission required). After processing, you are redirected to the note detail page with summary, action items, themes, and transcript.
+
+## Documentation
+
+- [`docs/frontend.md`](docs/frontend.md) — frontend routes, shared components, data flow, styling conventions, and contribution notes.
